@@ -120,7 +120,8 @@ class FixedNamingVisitor extends TraversingVisitor:
   visit-VarDefinition node/VarDefinition -> any:
     if node.name:
       if current-namer is LocalNamer:
-        (current-namer as LocalNamer).reserve node.name --deep=true
+        // Names like "it" and "_" may be used by several blocks of a function.
+        (current-namer as LocalNamer).reserve node.name --check=false --deep=true
       else if current-namer is MemberNamer:
         (current-namer as MemberNamer).reserve node.name --check=false --deep=true
       else if current-namer is GlobalNamer:
