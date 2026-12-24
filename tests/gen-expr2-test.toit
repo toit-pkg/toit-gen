@@ -18,6 +18,7 @@ main:
   test-list-literal
   test-map-literal
   test-set-literal
+  test-literal-with-blocks
   test-index-slice-both-bounds
   test-index-slice-from-only
   test-index-slice-to-only
@@ -200,6 +201,36 @@ test-set-literal:
   expected := """
     test-fn:
       {1, 2, 3}"""
+  expect-equals expected code.trim
+
+test-literal-with-blocks:
+  // Only the last element can have a block without parentheses.
+  gen-map := : | name/string |
+    param := toit-gen.VarDefinition.parameter name
+    param.name = name
+    block := toit-gen.Block --parameters=[param]
+        toit-gen.Statement (toit-gen.Call (toit-gen.Ref param) "stringify")
+    toit-gen.Call (toit-gen.ListLiteral []) "map" --arguments=[block]
+  code := gen-expr
+      toit-gen.MapLiteral
+          [toit-gen.Literal "a", toit-gen.Literal "b"]
+          [gen-map.call "x", gen-map.call "y"]
+  expected := """
+    test-fn:
+      {"a": ([].map: | x | x.stringify), "b": [].map: | y |
+        y.stringify}"""
+  expect-equals expected code.trim
+
+  code = gen-expr (toit-gen.ListLiteral [gen-map.call "x", toit-gen.Literal 1])
+  expected = """
+    test-fn:
+      [([].map: | x | x.stringify), 1]"""
+  expect-equals expected code.trim
+
+  code = gen-expr (toit-gen.SetLiteral [gen-map.call "x", toit-gen.Literal 1])
+  expected = """
+    test-fn:
+      {([].map: | x | x.stringify), 1}"""
   expect-equals expected code.trim
 
 test-index-slice-both-bounds:

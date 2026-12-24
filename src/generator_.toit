@@ -565,14 +565,14 @@ class GeneratingVisitor implements NodeVisitor:
         has-named := normal-args.any: it is Named
         if normal-args.size > 2 and has-named:
           write " "
-          write-call-arg_ normal-args[0]
+          write-call-arg_ normal-args[0] --same-line
           for i := 1; i < normal-args.size; i++:
             write "\n$(context.indent-string)    "
             write-call-arg_ normal-args[i]
         else:
           normal-args.do: | arg |
             write " "
-            write-call-arg_ arg
+            write-call-arg_ arg --same-line
 
     inline-blocks := parenthesized-depth_ > 0
     if inline-blocks and multi-block:
@@ -782,7 +782,7 @@ class GeneratingVisitor implements NodeVisitor:
     write "["
     for i := 0; i < node.elements.size; i++:
       if i > 0: write ", "
-      expr_ node.elements[i]
+      write-element_ node.elements[i] --is-last=(i == node.elements.size - 1)
     write "]"
     return null
 
@@ -793,9 +793,9 @@ class GeneratingVisitor implements NodeVisitor:
     write "{"
     for i := 0; i < node.keys.size; i++:
       if i > 0: write ", "
-      expr_ node.keys[i]
+      write-element_ node.keys[i] --is-last=false
       write ": "
-      expr_ node.values[i]
+      write-element_ node.values[i] --is-last=(i == node.keys.size - 1)
     write "}"
     return null
 
@@ -803,7 +803,7 @@ class GeneratingVisitor implements NodeVisitor:
     write "{"
     for i := 0; i < node.elements.size; i++:
       if i > 0: write ", "
-      expr_ node.elements[i]
+      write-element_ node.elements[i] --is-last=(i == node.elements.size - 1)
     write "}"
     return null
 
@@ -827,12 +827,38 @@ class GeneratingVisitor implements NodeVisitor:
     streamed block body keeps a parseable indentation — a call argument
     can sit on a continuation line, where the streamed body would be
     indented left of its own header and the parser rejects it.
+
+  The value of a named argument only extends to the end of the line if the
+    argument is on its own line. If it is on the $same-line as the call, then
+    the value needs parentheses, too.
   */
-  write-call-arg_ arg/Expression -> none:
+  write-call-arg_ arg/Expression --same-line/bool=false -> none:
     if should-parenthesize_ arg:
       write-parenthesized_ arg
+    else if same-line and arg is Named and should-parenthesize_ (arg as Named).value:
+      write "--$((arg as Named).parameter.name)="
+      write-parenthesized_ (arg as Named).value
     else:
       expr_ arg
+
+  /**
+  Writes an element of a list, set or map literal.
+
+  A block would also swallow the elements after it, so calls with a block need
+    parentheses, unless they are the last element.
+  */
+  write-element_ node/Expression --is-last/bool -> none:
+    if is-last:
+      expr_ node
+      return
+    has-block := node is Call and (node as Call).arguments.any: | arg |
+      arg is Block or (arg is Named and (arg as Named).value is Block)
+    if has-block:
+      write-parenthesized_ node
+    else:
+      parenthesized-depth_++
+      expr_ node
+      parenthesized-depth_--
 
   /// Writes $node wrapped in parentheses; see $parenthesized-depth_.
   write-parenthesized_ node/Expression -> none:
