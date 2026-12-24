@@ -782,7 +782,7 @@ class GeneratingVisitor implements NodeVisitor:
     write "["
     for i := 0; i < node.elements.size; i++:
       if i > 0: write ", "
-      expr_ node.elements[i]
+      write-element_ node.elements[i] --is-last=(i == node.elements.size - 1)
     write "]"
     return null
 
@@ -793,9 +793,9 @@ class GeneratingVisitor implements NodeVisitor:
     write "{"
     for i := 0; i < node.keys.size; i++:
       if i > 0: write ", "
-      expr_ node.keys[i]
+      write-element_ node.keys[i] --is-last=false
       write ": "
-      expr_ node.values[i]
+      write-element_ node.values[i] --is-last=(i == node.keys.size - 1)
     write "}"
     return null
 
@@ -803,7 +803,7 @@ class GeneratingVisitor implements NodeVisitor:
     write "{"
     for i := 0; i < node.elements.size; i++:
       if i > 0: write ", "
-      expr_ node.elements[i]
+      write-element_ node.elements[i] --is-last=(i == node.elements.size - 1)
     write "}"
     return null
 
@@ -840,6 +840,25 @@ class GeneratingVisitor implements NodeVisitor:
       write-parenthesized_ (arg as Named).value
     else:
       expr_ arg
+
+  /**
+  Writes an element of a list, set or map literal.
+
+  A block would also swallow the elements after it, so calls with a block need
+    parentheses, unless they are the last element.
+  */
+  write-element_ node/Expression --is-last/bool -> none:
+    if is-last:
+      expr_ node
+      return
+    has-block := node is Call and (node as Call).arguments.any: | arg |
+      arg is Block or (arg is Named and (arg as Named).value is Block)
+    if has-block:
+      write-parenthesized_ node
+    else:
+      parenthesized-depth_++
+      expr_ node
+      parenthesized-depth_--
 
   /// Writes $node wrapped in parentheses; see $parenthesized-depth_.
   write-parenthesized_ node/Expression -> none:
