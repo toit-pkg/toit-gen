@@ -18,6 +18,7 @@ main:
   test-multi-statement-block-in-parens
   test-named-true-shorthand
   test-named-false-shorthand
+  test-named-expression
   test-ternary
 test-block-in-parenthesized-arg:
   // `encode (body.map: | it | it.to-json)` must render on one line: a
@@ -666,3 +667,31 @@ test-ternary:
     wrap:
       (a == null) ? null : a.foo"""
   expect-equals expected code.trim
+
+test-named-expression:
+  // The value of a named argument needs parentheses, unless the argument is on
+  // its own line.
+  gen-call := : | arguments/List |
+    body := toit-gen.Sequence
+    callee := toit-gen.VarDefinition.local "callee" --initial=(toit-gen.Literal null)
+    callee.name = "callee"
+    body.call (toit-gen.Ref callee) --arguments=arguments
+    fun := toit-gen.Function "caller" --parameters=[] --return-type=null body
+    lib := toit-gen.Library "test-named-expression.toit"
+    lib.functions.add fun
+    program := toit-gen.Program
+    program.libraries.add lib
+    (program.gen --in-memory)["test-named-expression.toit"].trim
+
+  sum := toit-gen.Binary (toit-gen.Literal 1) "+" (toit-gen.Literal 2)
+  call := toit-gen.Call (toit-gen.Literal []) "contains" --arguments=[toit-gen.Literal 3]
+  expect-equals "caller:\n  callee --x=(1 + 2)"
+      gen-call.call [toit-gen.Named.external "x" sum]
+  expect-equals "caller:\n  callee 0 --x=([].contains 3)"
+      gen-call.call [toit-gen.Literal 0, toit-gen.Named.external "x" call]
+  expect-equals "caller:\n  callee --x=(1 + 2)\n      --y=[].contains 3\n      --z=0"
+      gen-call.call [
+        toit-gen.Named.external "x" sum,
+        toit-gen.Named.external "y" call,
+        toit-gen.Named.external "z" (toit-gen.Literal 0),
+      ]
