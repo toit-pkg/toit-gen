@@ -305,7 +305,7 @@ test-expressions:
       late-var := ?
       late-var = 42
 
-    operator-== other:
+    operator == other:
       return true"""
   expect-equals expected code.trim
 test-nested-expressions:

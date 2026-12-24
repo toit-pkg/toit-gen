@@ -135,12 +135,12 @@ class Program extends BaseNode_:
         cls.static-functions.do: | fun/Function |
           if not fun.name:
             fun.name = member-namer.use-shared-member fun.preferred-name --private=fun.is-private --cache=member-cache
-        cls.fields.do: | field/VarDefinition |
+        field-names := {}
+        (cls.fields + cls.static-fields).do: | field/VarDefinition |
           if not field.name:
-            field.name = member-namer.use-shared-member field.preferred-name --private=field.is-private --cache=member-cache
-        cls.static-fields.do: | field/VarDefinition |
-          if not field.name:
-            field.name = member-namer.use-shared-member field.preferred-name --private=field.is-private --cache=member-cache
+            field.name = distinct-name_ field.preferred-name --used=field-names: | preferred/string |
+              member-namer.use-shared-member preferred --private=field.is-private --cache=member-cache
+          field-names.add field.name
 
     // Phase 4: Assign named parameter names.
     // Uses shared naming so overloaded functions with the same named
@@ -149,20 +149,22 @@ class Program extends BaseNode_:
       global-namer/GlobalNamer := namers[library]
       global-param-cache := {:}
       library.functions.do: | fun/Function |
+        param-names := {}
         fun.parameters.do: | param/VarDefinition |
           if not param.name and param.is-named and not param.initializes-field:
-            param.name = global-namer.use-shared-global param.preferred-name --cache=global-param-cache
+            param.name = distinct-name_ param.preferred-name --used=param-names: | preferred/string |
+              global-namer.use-shared-global preferred --cache=global-param-cache
+          if param.name: param-names.add param.name
       library.classes.do: | cls/Class |
         member-namer/MemberNamer := namers[cls]
         member-param-cache := {:}
-        cls.members.do: | fun/Function |
+        (cls.members + cls.static-functions).do: | fun/Function |
+          param-names := {}
           fun.parameters.do: | param/VarDefinition |
             if not param.name and param.is-named and not param.initializes-field:
-              param.name = member-namer.use-shared-member param.preferred-name --cache=member-param-cache
-        cls.static-functions.do: | fun/Function |
-          fun.parameters.do: | param/VarDefinition |
-            if not param.name and param.is-named:
-              param.name = member-namer.use-shared-member param.preferred-name --cache=member-param-cache
+              param.name = distinct-name_ param.preferred-name --used=param-names: | preferred/string |
+                member-namer.use-shared-member preferred --cache=member-param-cache
+            if param.name: param-names.add param.name
 
     // Phase 5: Assign unnamed, non-block parameter names.
     this.accept (UnnamedParamNamingVisitor namers)
@@ -180,6 +182,24 @@ class Program extends BaseNode_:
           imp.prefix = global-namer.use-prefix imp.preferred-prefix
               --also-avoid=all-names
     this.accept (LocalNamingVisitor namers)
+
+  /**
+  Assigns a name for $preferred that isn't in $used.
+
+  Overloaded functions share their names, and so do parameters of different
+    functions. However, two fields of the same class, or two parameters of the
+    same function must be different, even if their preferred names only differ in
+    characters that aren't allowed in identifiers.
+
+  Calls $assign with the preferred name to get the assigned name.
+  */
+  static distinct-name_ preferred/string --used/Set [assign] -> string:
+    result/string := assign.call preferred
+    i := 2
+    while used.contains result:
+      result = assign.call "$preferred-$i"
+      i++
+    return result
 
   /**
   Validates this program without assigning names or rendering source.
@@ -637,6 +657,7 @@ class Operator extends Function:
         --return-type=return-type
         --is-abstract=is-abstract
         body
+    name = op-name
 
   accept visitor/NodeVisitor -> any:
     return visitor.visit-Operator this

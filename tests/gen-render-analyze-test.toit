@@ -10,6 +10,10 @@ import host.pipe
 import toit-gen
 
 main:
+  test-text
+  test-names
+
+test-text:
   host.with-tmp-directory "/tmp/toit-gen-render-analyze-": | tmp-dir |
     module := "$tmp-dir/generated.toit"
     parameter := toit-gen.VarDefinition.parameter "value"
@@ -47,3 +51,25 @@ main:
 
     exit-code := pipe.run-program "toit" "analyze" module
     expect (exit-code == 0) --message="generated adversarial source must analyze"
+
+/// All generated names must be usable as a name.
+test-names:
+  names := [
+    "abstract", "as", "assert", "break", "class", "constructor", "continue", "else",
+    "export", "false", "finally", "for", "if", "import", "is", "it", "null", "operator",
+    "or", "and", "not", "return", "static", "super", "switch", "this", "true", "try",
+    "while", "\$ref", "+1", "-1", "2fa", "", "a.b", "a\"b", "größe", "日本", "_", "x",
+  ]
+  cls := toit-gen.Class "2fa/\$settings" --kind=toit-gen.Class.CLASS
+  names.do:
+    cls.fields.add (toit-gen.VarDefinition.field it --initial=(toit-gen.Literal 0))
+  host.with-tmp-directory "/tmp/toit-gen-names-analyze-": | tmp-dir |
+    module := "$tmp-dir/names.toit"
+    library := toit-gen.Library module
+    library.classes.add cls
+    program := toit-gen.Program
+    program.libraries.add library
+    program.gen
+
+    exit-code := pipe.run-program "toit" "analyze" module
+    expect (exit-code == 0) --message="generated names must be valid"
