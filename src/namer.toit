@@ -11,8 +11,18 @@ COMMON-ABBREVIATIONS_ := {
 }
 
 RESERVED_ ::= {
+  "abstract",
+  "as",
+  "assert",
+  "break",
   "constructor",
+  "continue",
+  "else",
+  "export",
+  "finally",
   "if",
+  "import",
+  "is",
   "it",
   "for",
   "while",
@@ -21,8 +31,12 @@ RESERVED_ ::= {
   "extends",
   "implements",
   "mixin",
+  "null",
+  "operator",
+  "super",
   "switch",
   "catch",
+  "this",
   "try",
   "not",
   "and",
@@ -88,20 +102,24 @@ toit-kebab-name_ name/string --private/bool=false -> string:
 
 /**
 Converts a string to a valid Toit identifier.
+
+Characters that aren't allowed in identifiers separate words, as if they were
+  dashes. If the result would be empty or start with a digit, it gets an "x" as
+  prefix.
 */
 toit-identifier str/string --private/bool=false -> string:
   chars := []
   str.do --runes: | rune/int |
-    if 0 <= rune <= 9:
+    if '0' <= rune <= '9':
       chars.add rune
     else if 'a' <= rune <= 'z':
       chars.add rune
     else if 'A' <= rune <= 'Z':
       chars.add rune
-    else if rune == '-' or rune == '_':
+    else if rune == '_':
       chars.add rune
     else:
-      chars.add rune
+      chars.add '-'
   // Make sure we don't have a leading or trailing '-' or two
   // consecutive '-'s.
   to := 0
@@ -115,7 +133,14 @@ toit-identifier str/string --private/bool=false -> string:
     else:
       last-was-dash = false
     chars[to++] = c
+  if to > 0 and chars[to - 1] == '-': to--
   chars.resize to
+  // Leading underscores are dropped when the identifier is split into words.
+  words := chars.filter: it != '-' and it != '_'
+  if words.is-empty:
+    chars = ['x']
+  else if '0' <= words.first <= '9':
+    chars = ['x', '-'] + chars
   if private: chars.add '_'
   return string.from-runes chars
 

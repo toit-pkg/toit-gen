@@ -5,6 +5,7 @@
 import expect show *
 
 import toit-gen
+import toit-gen.namer
 
 main:
   test-bootstrap
@@ -32,6 +33,8 @@ main:
   test-underscore-dash-member-overloads
   test-underscore-dash-local-clash
   test-underscore-dash-prefix-vs-member
+  test-invalid-characters
+  test-distinct-names
 
 test-bootstrap:
   cls := toit-gen.Class "MyClass"
@@ -599,3 +602,59 @@ test-underscore-dash-prefix-vs-member:
   // So it must be renamed.
   expect-not-equals "my-util" imp.prefix
   expect-not-equals "my_util" imp.prefix
+
+/// Names from the outside, like the property names of a JSON schema.
+test-invalid-characters:
+  {
+    "foo.bar": ["foo-bar", "FooBar"],
+    "filter[name]": ["filter-name", "FilterName"],
+    "@type": ["type", "Type"],
+    "\$ref": ["ref", "Ref"],
+    "say \"hi\"": ["say-hi", "SayHi"],
+    "a/b\nc": ["a-b-c", "ABC"],
+    "größe": ["gr-e", "GrE"],
+    "+1": ["x-1", "X1"],
+    "2fa": ["x-2fa", "X2fa"],
+    "_2fa": ["x-2fa", "X2fa"],
+    "_id": ["id", "Id"],
+    "": ["x", "X"],
+    "日本": ["x", "X"],
+    "_": ["x", "X"],
+    "__": ["x", "X"],
+    "a[b]]": ["a-b", "AB"],
+  }.do: | name/string expected/List |
+    expect-equals expected[0] (namer.toit-member-name name)
+    expect-equals expected[1] (namer.toit-class-name name)
+  expect-equals "x_" (namer.toit-member-name "+" --private)
+  expect-equals "x-1_" (namer.toit-member-name "1" --private)
+
+/// Fields of the same class and parameters of the same function are never
+/// overloads.
+test-distinct-names:
+  PREFERRED ::= ["+1", "-1", "foo-bar", "fooBar", "foo.bar", "foo-bar-2"]
+  cls := toit-gen.Class "A" --kind=toit-gen.Class.CLASS
+  fields := PREFERRED.map: toit-gen.VarDefinition.field it --initial=null
+  cls.fields.add-all fields
+
+  params := PREFERRED.map: toit-gen.VarDefinition.parameter it --is-named
+  fun := toit-gen.Function "do-it" --parameters=params --return-type=null
+  overload-param := toit-gen.VarDefinition.parameter "fooBar" --is-named
+  overload := toit-gen.Function "do-it" --parameters=[overload-param] --return-type=null
+  cls.members.add-all [fun, overload]
+
+  global-params := PREFERRED.map: toit-gen.VarDefinition.parameter it --is-named
+  global-fun := toit-gen.Function "global-fun" --parameters=global-params --return-type=null
+
+  library := toit-gen.Library "lib.toit"
+  library.classes.add cls
+  library.functions.add global-fun
+  program := toit-gen.Program
+  program.libraries.add library
+  program.gen --in-memory
+
+  [fields, params, global-params].do: | definitions/List |
+    names := {}
+    definitions.do: names.add it.name
+    expect-equals PREFERRED.size names.size
+  // Overloads use the same name for the first parameter with this name.
+  expect-equals params[2].name overload-param.name
