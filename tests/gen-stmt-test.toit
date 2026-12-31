@@ -20,6 +20,7 @@ main:
   test-sequence-convenience-whle
   test-sequence-convenience-brk-cont
   test-sequence-convenience-try-finally
+  test-repeated-it
 
 /// Helper that wraps a statement body in a function/library/program and
 /// returns the generated code string.
@@ -284,4 +285,36 @@ test-sequence-convenience-try-finally:
         42
       finally:
         0"""
+  expect-equals expected code.trim
+
+test-repeated-it:
+  // Several blocks of a function, nested ones too, can use "it" and "_".
+  gen-map := : | receiver/toit-gen.Expression |
+    it-def := toit-gen.VarDefinition.it
+    inner-def := toit-gen.VarDefinition.it
+    inner := toit-gen.Block --parameters=[inner-def]
+        toit-gen.ExpressionStatement (toit-gen.Ref inner-def)
+    toit-gen.Block --parameters=[toit-gen.VarDefinition.ignored, it-def]
+        toit-gen.ExpressionStatement
+            toit-gen.Call receiver "map" --arguments=[inner]
+  data := toit-gen.VarDefinition.parameter "data"
+  seq := toit-gen.Sequence
+  2.repeat:
+    seq.add
+        toit-gen.ExpressionStatement
+            toit-gen.Call (toit-gen.Ref data) "do" --arguments=[gen-map.call (toit-gen.Ref data)]
+
+  lib := toit-gen.Library "test.toit"
+  lib.functions.add (toit-gen.Function "test-fn" --parameters=[data] --return-type=null seq)
+  program := toit-gen.Program
+  program.libraries.add lib
+  code := (program.gen --in-memory)["test.toit"]
+  expected := """
+    test-fn data:
+      data.do: | _ it |
+        data.map: | it |
+          it
+      data.do: | _ it |
+        data.map: | it |
+          it"""
   expect-equals expected code.trim
